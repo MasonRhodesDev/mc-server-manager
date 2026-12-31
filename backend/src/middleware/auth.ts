@@ -52,7 +52,8 @@ export const requireAuth = new Elysia({ name: "require-auth" })
 
 export const requireRole = (minimum: Role) =>
   ({ currentUser, set }: { currentUser: UserRow; set: { status?: number | string } }) => {
-    if (ROLE_RANK[currentUser.role] < ROLE_RANK[minimum]) {
+    const allowed = ROLE_RANK[currentUser.role] >= ROLE_RANK[minimum];
+    if (!allowed) {
       set.status = 403;
       throw new Error(`Forbidden: ${minimum} role required`);
     }

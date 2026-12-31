@@ -1,8 +1,10 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
+setDefaultTimeout(20_000);
 
 type Role = "viewer" | "operator" | "admin";
 type Method = "GET" | "POST" | "PUT" | "DELETE";
@@ -119,13 +121,18 @@ async function waitUntil(condition: () => boolean | Promise<boolean>, what: stri
   throw new Error(`Timed out waiting for ${what}`);
 }
 
-async function signIn(role: Role): Promise<string> {
+async function devLogin(username: string): Promise<string> {
   const response = await fetch(`${base}/api/auth/dev-login`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ username: role }),
+    body: JSON.stringify({ username }),
   });
   const { token } = await response.json() as { token: string };
+  return token;
+}
+
+async function signIn(role: Role): Promise<string> {
+  const token = await devLogin(role);
   database.run("UPDATE users SET role = ? WHERE username = ?", [role, role]);
   return token;
 }
@@ -163,8 +170,7 @@ function tasksAreIdle(): boolean {
   return database.query("SELECT id FROM tasks WHERE status IN ('queued', 'running')").all().length === 0;
 }
 
-async function send(route: Route, caller: Caller, fixture: Fixture): Promise<Response> {
-  const token = caller === "anonymous" ? null : tokens[caller];
+async function send(route: Route, token: string | null, fixture: Fixture): Promise<Response> {
   const url = new URL(base + route.path
     .replace("{id}", fixture.serverId)
     .replace("{backupId}", fixture.backupId)
@@ -244,13 +250,32 @@ describe("role matrix", () => {
       test(`${name} as ${caller} answers ${expected}`, async () => {
         const fixture = createFixture();
         const before = snapshot();
-        const response = await send(route, caller, fixture);
+        const response = await send(route, caller === "anonymous" ? null : tokens[caller], fixture);
         await response.text();
         grid.set(name, { ...grid.get(name), [caller]: response.status });
         expect(response.status).toBe(expected);
         if (expected === 401 || expected === 403) expect(snapshot()).toBe(before);
       });
     }
+  }
+});
+
+describe("a role outside the three is denied", () => {
+  for (const role of ["Admin", "ADMIN", "", "superuser", "__proto__", "constructor"]) {
+    test(JSON.stringify(role), async () => {
+      const username = `outsider-${role}`;
+      const token = await devLogin(username);
+      database.run("PRAGMA ignore_check_constraints = ON");
+      database.run("UPDATE users SET role = ? WHERE username = ?", [role, username]);
+      database.run("PRAGMA ignore_check_constraints = OFF");
+      for (const route of ROUTES.filter(({ minimum }) => minimum !== "viewer")) {
+        const fixture = createFixture();
+        const before = snapshot();
+        const response = await send(route, token, fixture);
+        expect(`${route.path} ${response.status}`).toBe(`${route.path} 403`);
+        expect(snapshot()).toBe(before);
+      }
+    });
   }
 });
 
@@ -270,7 +295,7 @@ test("a viewer reads the real status and log lines", async () => {
 test("operator tasks run to success", async () => {
   for (const action of ["control/deploy", "backups/create"]) {
     const route = ROUTES.find(({ path }) => path.endsWith(action))!;
-    const { taskId } = await (await send(route, "operator", createFixture())).json() as { taskId: string };
+    const { taskId } = await (await send(route, tokens.operator, createFixture())).json() as { taskId: string };
     expect(database.query("SELECT status, error FROM tasks WHERE id = ?").get(taskId))
       .toEqual({ status: "succeeded", error: null });
   }
