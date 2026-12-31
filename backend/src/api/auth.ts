@@ -8,6 +8,8 @@ const MS_TOKEN = "https://login.microsoftonline.com/consumers/oauth2/v2.0/token"
 const MS_GRAPH_ME = "https://graph.microsoft.com/v1.0/me";
 const MS_SCOPE = "openid profile email User.Read";
 
+export const DEV_LOGIN = process.env.DEV_LOGIN === "true";
+
 const oauthStates = new Map<string, { provider: string; createdAt: number }>();
 const STATE_TTL_MS = 10 * 60 * 1000;
 
@@ -106,21 +108,31 @@ async function exchangeCode(
   };
 }
 
+export async function logSignInMethods(): Promise<void> {
+  if (DEV_LOGIN) {
+    logger.warn("auth.dev_login_enabled", {
+      hint: "Anyone who can reach this server can sign in without a password. New Microsoft accounts start as viewers, so sign in with yours and set its role to 'admin' in the users table before you remove DEV_LOGIN.",
+    });
+    return;
+  }
+  const enabled = await db.selectFrom("auth_providers").select("provider").where("enabled", "=", 1).execute();
+  if (enabled.length === 0) {
+    logger.warn("auth.no_sign_in_method", {
+      hint: "Set DEV_LOGIN=true and restart. The first account to sign in becomes the admin and can set up Microsoft sign-in.",
+    });
+  }
+}
+
 async function isEmailAllowed(email: string): Promise<boolean> {
   const rows = await db.selectFrom("auth_allowlist").selectAll().execute();
   if (rows.length === 0) return true;
   return rows.some(r => r.email === email);
 }
 
-export const authRoutes = new Elysia({ prefix: "/api/auth" })
+export const devLoginRoutes = new Elysia({ prefix: "/api/auth" })
   .use(jwtPlugin)
 
   .post("/dev-login", async ({ jwt, set, body }) => {
-    if (process.env.NODE_ENV === "production") {
-      set.status = 404;
-      return { error: "Not found" };
-    }
-
     const username = body.username ?? "devuser";
     const provider = "dev";
     const providerId = `dev-${username}`;
@@ -154,7 +166,10 @@ export const authRoutes = new Elysia({ prefix: "/api/auth" })
     return { token, user: { id: user.id, email: user.email, username: user.username, avatarUrl: user.avatar_url, role: user.role } };
   }, {
     body: t.Object({ username: t.Optional(t.String()) }),
-  })
+  });
+
+export const authRoutes = new Elysia({ prefix: "/api/auth" })
+  .use(jwtPlugin)
 
   .get("/providers", async () => {
     const rows = await db.selectFrom("auth_providers").selectAll().execute();
@@ -164,6 +179,7 @@ export const authRoutes = new Elysia({ prefix: "/api/auth" })
         enabled: r.enabled === 1,
         configured: r.client_id.length > 0,
       })),
+      devLogin: DEV_LOGIN,
     };
   })
 
