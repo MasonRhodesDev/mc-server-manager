@@ -1,9 +1,9 @@
 import { Database } from "bun:sqlite";
 import { Kysely } from "kysely";
 import { BunSqliteDialect } from "kysely-bun-sqlite";
-import { readFileSync } from "fs";
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
+import { migrate } from "./migrate.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -16,23 +16,9 @@ if (dbDir) {
 
 export const sqlite = new Database(DB_PATH);
 
-{
-  const row: unknown = sqlite.query(
-    "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'auth_providers'"
-  ).get();
-  if (
-    typeof row === "object" &&
-    row !== null &&
-    "sql" in row &&
-    typeof row.sql === "string" &&
-    !row.sql.includes("'microsoft'")
-  ) {
-    sqlite.run("DROP TABLE auth_providers");
-  }
-}
-
-const schema = readFileSync(join(__dirname, "schema.sql"), "utf8");
-sqlite.run(schema);
+sqlite.run("PRAGMA busy_timeout=5000");
+sqlite.run("PRAGMA journal_mode=WAL");
+migrate(sqlite);
 
 import type {
   ServerRow,
@@ -41,7 +27,6 @@ import type {
   AuthProviderRow,
   AuthAllowlistRow,
   FtbCacheRow,
-  SessionRow,
   TaskRow,
   TaskEventRow,
 } from "../types/index.js";
@@ -53,7 +38,6 @@ interface Database_Tables {
   auth_providers: AuthProviderRow;
   auth_allowlist: AuthAllowlistRow;
   ftb_cache: FtbCacheRow;
-  sessions: SessionRow;
   tasks: TaskRow;
   task_events: TaskEventRow;
 }
