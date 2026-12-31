@@ -15,7 +15,7 @@
       </div>
       <div class="card-sm">
         <p class="label">Total Backups</p>
-        <p class="text-2xl font-bold text-coal-100">{{ totalBackups }}</p>
+        <p class="text-2xl font-bold text-coal-100">{{ totalBackups ?? "N/A" }}</p>
       </div>
     </div>
 
@@ -56,12 +56,13 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted } from "vue";
+import { computed, onMounted, onUnmounted, ref } from "vue";
 import { RouterLink } from "vue-router";
 import { Server, Plus, Loader2 } from "lucide-vue-next";
 import { useServersStore } from "../stores/servers.js";
 import { useUIStore } from "../stores/ui.js";
 import { servers as serversApi, backups as backupsApi } from "../api/endpoints.js";
+import { connectTaskStream } from "../api/sse.js";
 import ServerCard from "../components/ServerCard.vue";
 
 const serversStore = useServersStore();
@@ -70,9 +71,23 @@ const ui = useUIStore();
 const totalServers  = computed(() => serversStore.servers.length);
 const runningServers = computed(() => serversStore.servers.filter(s => s.state === "running").length);
 const sleepingServers = computed(() => serversStore.servers.filter(s => s.state === "stopped" || s.state === "created").length);
-const totalBackups = computed(() => 0);
+const totalBackups = ref<number | null>(null);
+const taskDisconnects: Array<() => void> = [];
 
-onMounted(() => serversStore.fetchAll());
+onMounted(() => {
+  serversStore.fetchAll();
+  refreshTotalBackups();
+});
+
+onUnmounted(() => taskDisconnects.forEach(disconnect => disconnect()));
+
+async function refreshTotalBackups() {
+  try {
+    totalBackups.value = await backupsApi.count();
+  } catch {
+    totalBackups.value = null;
+  }
+}
 
 async function startServer(id: string) {
   await serversApi.start(id);
@@ -89,8 +104,14 @@ async function stopServer(id: string) {
 async function backupServer(id: string) {
   ui.notify("info", "Creating backup...");
   try {
-    await backupsApi.create(id, "Quick backup");
-    ui.notify("success", "Backup created");
+    const { taskId } = await backupsApi.create(id, "Quick backup");
+    taskDisconnects.push(connectTaskStream(taskId, {
+      onSucceeded: () => {
+        ui.notify("success", "Backup created");
+        refreshTotalBackups();
+      },
+      onFailed: p => ui.notify("error", p.error ?? "Backup failed"),
+    }));
   } catch {
     ui.notify("error", "Backup failed");
   }

@@ -5,6 +5,17 @@ import { logger } from "../lib/logger.js";
 import { runBackupWithTask, runRestoreWithTask } from "../services/backups.js";
 import { createTask, startTask, completeTask, failTask } from "../services/tasks.js";
 
+export const backupCountRoutes = new Elysia({ prefix: "/api/backups" })
+  .use(requireAuth)
+
+  .get("/count", async () => {
+    const { total } = await db
+      .selectFrom("backups")
+      .select(db.fn.countAll<number>().as("total"))
+      .executeTakeFirstOrThrow();
+    return { total };
+  });
+
 export const backupRoutes = new Elysia({ prefix: "/api/servers/:id/backups" })
   .use(requireAuth)
 

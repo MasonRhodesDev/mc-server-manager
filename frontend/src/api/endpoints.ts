@@ -23,6 +23,7 @@ export const servers = {
 };
 
 export const backups = {
+  count: (): Promise<number> => api.get("/backups/count").then(r => r.data.total),
   list: (serverId: string) => api.get(`/servers/${serverId}/backups`).then(r => r.data),
   create: (serverId: string, label?: string) => api.post(`/servers/${serverId}/backups/create`, { manual: true, label }).then(r => r.data),
   restore: (serverId: string, backupId: string) => api.post(`/servers/${serverId}/backups/${backupId}/restore`).then(r => r.data),

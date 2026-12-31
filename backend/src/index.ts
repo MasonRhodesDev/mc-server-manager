@@ -4,7 +4,7 @@ import { swagger } from "@elysiajs/swagger";
 
 import { authRoutes } from "./api/auth.js";
 import { serverRoutes } from "./api/servers.js";
-import { backupRoutes } from "./api/backups.js";
+import { backupCountRoutes, backupRoutes } from "./api/backups.js";
 import { ftbRoutes } from "./api/ftb.js";
 import { settingsRoutes } from "./api/settings.js";
 import { taskSnapshotRoutes, taskStreamRoutes } from "./api/tasks.js";
@@ -57,6 +57,7 @@ const app = new Elysia()
   .use(authRoutes)
   .use(serverRoutes)
   .use(backupRoutes)
+  .use(backupCountRoutes)
   .use(ftbRoutes)
   .use(settingsRoutes)
   .use(taskSnapshotRoutes)

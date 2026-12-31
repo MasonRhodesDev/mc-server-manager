@@ -43,6 +43,9 @@ export const taskStreamRoutes = new Elysia({ prefix: "/api/tasks" })
     const taskId = params.taskId;
     const isTerminal = (s: string) => TERMINAL_EVENTS.has(s);
 
+    let closed = false;
+    let release = () => {};
+
     const stream = new ReadableStream({
       async start(controller) {
         const enqueue = (raw: string) => {
@@ -56,6 +59,8 @@ export const taskStreamRoutes = new Elysia({ prefix: "/api/tasks" })
           .where("id", ">", lastEventId)
           .orderBy("id", "asc")
           .execute();
+
+        if (closed) return;
 
         for (const evt of missed) {
           let parsed: object = {};
@@ -80,28 +85,28 @@ export const taskStreamRoutes = new Elysia({ prefix: "/api/tasks" })
           return;
         }
 
-        let closed = false;
-
         const unsub = subscribeToTask(taskId, (raw: string) => {
           if (closed) return;
           enqueue(raw);
           if (isTerminal(extractEventType(raw))) {
             setTimeout(() => {
-              if (!closed) { closed = true; controller.close(); }
+              if (!closed) { closed = true; release(); controller.close(); }
             }, 50);
           }
         });
 
         const heartbeat = setInterval(() => {
-          if (closed) { clearInterval(heartbeat); return; }
           enqueue(": heartbeat\n\n");
         }, 15_000);
 
-        return () => {
-          closed = true;
+        release = () => {
           clearInterval(heartbeat);
           unsub();
         };
+      },
+      cancel() {
+        closed = true;
+        release();
       },
     });
 
