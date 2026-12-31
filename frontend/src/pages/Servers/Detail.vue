@@ -130,7 +130,7 @@ import {
 import { format } from "date-fns";
 import StatusBadge from "../../components/StatusBadge.vue";
 import TaskProgress from "../../components/TaskProgress.vue";
-import { servers as serversApi, backups as backupsApi } from "../../api/endpoints.js";
+import { servers as serversApi, backups as backupsApi, type Backup } from "../../api/endpoints.js";
 import { connectTaskStream } from "../../api/sse.js";
 import { useAuthStore } from "../../stores/auth.js";
 import { useUIStore } from "../../stores/ui.js";
@@ -145,7 +145,7 @@ const server        = ref<any>(null);
 const liveStatus    = ref("not deployed");
 const logs          = ref<string[]>([]);
 const logsLoading   = ref(false);
-const serverBackups = ref<any[]>([]);
+const serverBackups = ref<Backup[]>([]);
 const acting        = ref(false);
 
 const activeTask = computed(() => server.value ? taskStore.forServer(server.value.id) : undefined);
@@ -157,7 +157,7 @@ onMounted(async () => {
   const [serverData, statusData, backupData] = await Promise.all([
     serversApi.get(id).then((d: any) => d.server),
     serversApi.status(id).then((d: any) => d.containers.game ?? "stopped"),
-    backupsApi.list(id).then((d: any) => d.backups),
+    backupsApi.list(id).then(d => d.backups),
   ]);
   server.value = serverData;
   liveStatus.value = statusData;
@@ -231,8 +231,8 @@ async function doBackup() {
     const { taskId } = await backupsApi.create(server.value.id, "Manual backup");
     taskStore.track(taskId, "backup", server.value.id);
     subscribeTask(taskId, {
-      onBackupDone: (result: any) => {
-        if (result) serverBackups.value.unshift(result);
+      onBackupDone: result => {
+        if (result) serverBackups.value.unshift(result as Backup);
         ui.notify("success", "Backup created");
       },
     });
@@ -260,7 +260,7 @@ async function doRestore(backupId: string) {
 async function doDeleteBackup(backupId: string) {
   if (!confirm("Delete this backup?")) return;
   await backupsApi.delete(server.value.id, backupId);
-  serverBackups.value = serverBackups.value.filter((b: any) => b.id !== backupId);
+  serverBackups.value = serverBackups.value.filter(b => b.id !== backupId);
   ui.notify("info", "Backup deleted");
 }
 

@@ -31,9 +31,9 @@
             </span>
           </div>
           <p class="text-xs text-coal-500 mt-0.5">
-            {{ serverName(backup.server_id) }} ·
-            {{ formatDate(backup.created_at) }} ·
-            {{ formatBytes(backup.size_bytes) }}
+            {{ serverName(backup.serverId) }} ·
+            {{ formatDate(backup.createdAt) }} ·
+            {{ formatBytes(backup.sizeBytes) }}
           </p>
         </div>
         <div v-if="auth.isAdmin" class="flex items-center gap-2 shrink-0">
@@ -54,7 +54,7 @@
 import { ref, computed, onMounted } from "vue";
 import { Database, Loader2, Undo2, Trash2 } from "lucide-vue-next";
 import { format } from "date-fns";
-import { servers as serversApi, backups as backupsApi } from "../api/endpoints.js";
+import { servers as serversApi, backups as backupsApi, type Backup } from "../api/endpoints.js";
 import { useAuthStore } from "../stores/auth.js";
 import { useUIStore } from "../stores/ui.js";
 
@@ -62,12 +62,12 @@ const auth = useAuthStore();
 const ui = useUIStore();
 const loading = ref(true);
 const servers = ref<any[]>([]);
-const allBackups = ref<any[]>([]);
+const allBackups = ref<Backup[]>([]);
 const filterServerId = ref("");
 
 const filteredBackups = computed(() =>
   filterServerId.value
-    ? allBackups.value.filter((b: any) => b.server_id === filterServerId.value)
+    ? allBackups.value.filter(b => b.serverId === filterServerId.value)
     : allBackups.value
 );
 
@@ -75,8 +75,8 @@ onMounted(async () => {
   const data = await serversApi.list();
   servers.value = data.servers;
   const results = await Promise.all(servers.value.map((s: any) => backupsApi.list(s.id)));
-  allBackups.value = results.flatMap((r: any) => r.backups ?? [])
-    .sort((a: any, b: any) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+  allBackups.value = results.flatMap(r => r.backups)
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   loading.value = false;
 });
 
@@ -84,21 +84,21 @@ function serverName(serverId: string) {
   return servers.value.find((s: any) => s.id === serverId)?.name ?? serverId;
 }
 
-async function restore(backup: any) {
+async function restore(backup: Backup) {
   if (!confirm(`Restore from "${backup.label}"? This replaces all server data.`)) return;
   ui.notify("info", "Restoring...");
   try {
-    await backupsApi.restore(backup.server_id, backup.id);
+    await backupsApi.restore(backup.serverId, backup.id);
     ui.notify("success", "Restore complete");
   } catch {
     ui.notify("error", "Restore failed");
   }
 }
 
-async function deleteBackup(backup: any) {
+async function deleteBackup(backup: Backup) {
   if (!confirm("Delete this backup?")) return;
-  await backupsApi.delete(backup.server_id, backup.id);
-  allBackups.value = allBackups.value.filter((b: any) => b.id !== backup.id);
+  await backupsApi.delete(backup.serverId, backup.id);
+  allBackups.value = allBackups.value.filter(b => b.id !== backup.id);
   ui.notify("info", "Backup deleted");
 }
 

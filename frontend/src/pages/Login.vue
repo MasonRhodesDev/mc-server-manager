@@ -79,7 +79,7 @@ async function login(provider: string) {
   loggingIn.value = provider;
   try {
     const data = await authApi.login(provider);
-    window.location.href = data.redirect_uri;
+    window.location.href = data.redirectUri;
   } catch {
     loggingIn.value = null;
   }

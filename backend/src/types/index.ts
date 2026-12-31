@@ -16,6 +16,8 @@ export interface ServerRow {
   updated_at: string;
 }
 
+export type PublicServer = Omit<ServerRow, "rcon_password">;
+
 export interface UserRow {
   id: string;
   email: string;

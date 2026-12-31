@@ -53,10 +53,10 @@ const ROUTES: Route[] = [
   {
     method: "POST", path: "/api/servers/", minimum: "admin", success: 201,
     body: ({ serverName }) => ({
-      name: `${serverName}-new`, serverHostname: "mc.example.com", serverPort: 25566, routerApiPort: 25556,
+      name: `${serverName}-new`, rconPassword: RCON_PASSWORD, serverHostname: "mc.example.com", serverPort: 25566, routerApiPort: 25556,
     }),
   },
-  { method: "PUT", path: "/api/servers/{id}", minimum: "admin", success: 200, body: () => ({ memoryGb: 3 }) },
+  { method: "PUT", path: "/api/servers/{id}", minimum: "admin", success: 200, body: () => ({ memoryGb: 3, rconPassword: RCON_PASSWORD }) },
   { method: "DELETE", path: "/api/servers/{id}", minimum: "admin", success: 200 },
   { method: "POST", path: "/api/servers/{id}/backups/{backupId}/restore", minimum: "admin", success: 202 },
   { method: "DELETE", path: "/api/servers/{id}/backups/{backupId}", minimum: "admin", success: 200 },
@@ -67,6 +67,8 @@ const ROUTES: Route[] = [
     body: ({ serverName }) => ({ enabled: true, clientId: serverName }),
   },
 ];
+
+const RCON_PASSWORD = "seeded-rcon-password";
 
 const PUBLIC_WRITES = ["POST /api/auth/dev-login"];
 
@@ -80,6 +82,7 @@ const paths = {
 };
 
 const dockerCalls: string[] = [];
+const createdContainers: string[] = [];
 const tokens = {} as Record<Role, string>;
 const grid = new Map<string, Partial<Record<Caller, number>>>();
 let base: string;
@@ -91,10 +94,13 @@ let fixtureCount = 0;
 function startFakeDocker() {
   return Bun.serve({
     unix: paths.socket,
-    fetch(request) {
+    async fetch(request) {
       const { pathname } = new URL(request.url);
       if (request.method !== "GET") dockerCalls.push(`${request.method} ${pathname}`);
-      if (pathname === "/containers/create") return Response.json({ Id: "fake" }, { status: 201 });
+      if (pathname === "/containers/create") {
+        createdContainers.push(await request.text());
+        return Response.json({ Id: "fake" }, { status: 201 });
+      }
       if (pathname === "/networks/create") return Response.json({ Id: "fake" }, { status: 201 });
       if (pathname === "/images/create") return new Response("");
       if (pathname.endsWith("/logs")) return new Response("12345678fake log line\n");
@@ -147,8 +153,8 @@ function createFixture(): Fixture {
   Bun.spawnSync(["tar", "czf", archive, "-C", dataDir, "."]);
   database.run(
     `INSERT INTO servers (id, name, rcon_password, server_hostname, server_port, router_api_port)
-     VALUES (?, ?, 'fake', 'mc.example.com', 25565, 25564)`,
-    [fixture.serverId, fixture.serverName],
+     VALUES (?, ?, ?, 'mc.example.com', 25565, 25564)`,
+    [fixture.serverId, fixture.serverName, RCON_PASSWORD],
   );
   database.run(
     "INSERT INTO backups (id, server_id, label, file_path) VALUES (?, ?, 'seed', ?)",
@@ -251,9 +257,11 @@ describe("role matrix", () => {
         const fixture = createFixture();
         const before = snapshot();
         const response = await send(route, caller === "anonymous" ? null : tokens[caller], fixture);
-        await response.text();
+        const text = await response.text();
         grid.set(name, { ...grid.get(name), [caller]: response.status });
         expect(response.status).toBe(expected);
+        expect(text).not.toContain(RCON_PASSWORD);
+        expect(text).not.toMatch(/rcon_?password/i);
         if (expected === 401 || expected === 403) expect(snapshot()).toBe(before);
       });
     }
@@ -299,6 +307,29 @@ test("operator tasks run to success", async () => {
     expect(database.query("SELECT status, error FROM tasks WHERE id = ?").get(taskId))
       .toEqual({ status: "succeeded", error: null });
   }
+});
+
+test("task streams and the backend log hold no RCON password", async () => {
+  const stream = ROUTES.find(({ path }) => path.endsWith("/events"))!;
+  for (const action of ["control/deploy", "backups/create", "/restore"]) {
+    const route = ROUTES.find(({ path }) => path.endsWith(action))!;
+    const fixture = createFixture();
+    const { taskId } = await (await send(route, tokens.admin, fixture)).json() as { taskId: string };
+    const events = await (await send(stream, tokens.admin, { ...fixture, taskId })).text();
+    expect(events).toContain("event: task.succeeded");
+    expect(events).not.toContain(RCON_PASSWORD);
+  }
+  for (const file of ["backend.log", "backend.err"]) {
+    expect(await Bun.file(join(root, file)).text()).not.toContain(RCON_PASSWORD);
+  }
+});
+
+test("a deploy still hands the RCON password to the containers", async () => {
+  const deploy = ROUTES.find(({ path }) => path.endsWith("control/deploy"))!;
+  createdContainers.length = 0;
+  await send(deploy, tokens.admin, createFixture());
+  const withPassword = createdContainers.filter(spec => spec.includes(`RCON_PASSWORD=${RCON_PASSWORD}`));
+  expect(withPassword).toHaveLength(2);
 });
 
 test("every changing route is in the matrix", async () => {
