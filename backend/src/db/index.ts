@@ -16,6 +16,7 @@ if (dbDir) {
 
 export const sqlite = new Database(DB_PATH);
 
+sqlite.run("PRAGMA busy_timeout=5000");
 sqlite.run("PRAGMA journal_mode=WAL");
 migrate(sqlite);
 

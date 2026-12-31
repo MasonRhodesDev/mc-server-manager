@@ -175,4 +175,21 @@ describe("database startup", () => {
       expect(snapshot(path)).toEqual(after);
     },
   );
+
+  test("waits while another connection holds the write lock", async () => {
+    const path = join(root, "locked.db");
+    start(path);
+    const other = new Database(path);
+    other.run("BEGIN IMMEDIATE");
+    const waiting = Bun.spawn([process.execPath, "-e", `await import(${JSON.stringify(dbModule)})`], {
+      cwd: root,
+      env: { ...process.env, DB_PATH: path },
+      stderr: "pipe",
+    });
+    await Promise.race([waiting.exited, Bun.sleep(1_000)]);
+    other.run("COMMIT");
+    other.close();
+    expect(await new Response(waiting.stderr).text()).toBe("");
+    expect(await waiting.exited).toBe(0);
+  });
 });
