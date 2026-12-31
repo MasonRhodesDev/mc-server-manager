@@ -5,11 +5,16 @@ import { getContainerStatus, startContainer, stopContainer, containerLogs, disco
 import { deployServer, undeployServer } from "../services/deploy.js";
 import { createTask, startTask, completeTask, failTask } from "../services/tasks.js";
 import { logger } from "../lib/logger.js";
+import type { PublicServer, ServerRow } from "../types/index.js";
 
 function generateRconPassword(): string {
   const bytes = new Uint8Array(24);
   crypto.getRandomValues(bytes);
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function toPublicServer({ rcon_password, ...server }: ServerRow): PublicServer {
+  return server;
 }
 
 export const serverRoutes = new Elysia({ prefix: "/api/servers" })
@@ -18,7 +23,7 @@ export const serverRoutes = new Elysia({ prefix: "/api/servers" })
   .get("/", async ({ currentUser }) => {
     logger.info("servers.list", { userId: currentUser.id });
     const servers = await db.selectFrom("servers").selectAll().orderBy("created_at", "asc").execute();
-    return { servers };
+    return { servers: servers.map(toPublicServer) };
   })
 
   .post("/", async ({ body, set, currentUser }) => {
@@ -51,7 +56,7 @@ export const serverRoutes = new Elysia({ prefix: "/api/servers" })
       throw err;
     }
 
-    const server = await db.selectFrom("servers").selectAll().where("id", "=", id).executeTakeFirst();
+    const server = await db.selectFrom("servers").selectAll().where("id", "=", id).executeTakeFirstOrThrow();
     logger.audit("server.create", {
       userId: currentUser.id,
       username: currentUser.username,
@@ -60,7 +65,7 @@ export const serverRoutes = new Elysia({ prefix: "/api/servers" })
       serverType: body.serverType ?? "FTBA",
     });
     set.status = 201;
-    return { server };
+    return { server: toPublicServer(server) };
   }, {
     beforeHandle: requireRole("admin"),
     body: t.Object({
@@ -81,7 +86,7 @@ export const serverRoutes = new Elysia({ prefix: "/api/servers" })
   .get("/:id", async ({ params, set }) => {
     const server = await db.selectFrom("servers").selectAll().where("id", "=", params.id).executeTakeFirst();
     if (!server) { set.status = 404; return { error: "Server not found" }; }
-    return { server };
+    return { server: toPublicServer(server) };
   })
 
   .put("/:id", async ({ params, body, set, currentUser }) => {
@@ -105,8 +110,8 @@ export const serverRoutes = new Elysia({ prefix: "/api/servers" })
       changes: Object.keys(updates).filter(k => k !== "updated_at"),
     });
 
-    const server = await db.selectFrom("servers").selectAll().where("id", "=", params.id).executeTakeFirst();
-    return { server };
+    const server = await db.selectFrom("servers").selectAll().where("id", "=", params.id).executeTakeFirstOrThrow();
+    return { server: toPublicServer(server) };
   }, {
     beforeHandle: requireRole("admin"),
     body: t.Object({
