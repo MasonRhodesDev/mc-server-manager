@@ -5,7 +5,7 @@
         <h2 class="text-lg font-semibold text-coal-100">Servers</h2>
         <p class="text-xs text-coal-500 mt-0.5">{{ serversStore.servers.length }} server(s) configured</p>
       </div>
-      <RouterLink to="/servers/new" class="btn-primary">
+      <RouterLink v-if="auth.isAdmin" to="/servers/new" class="btn-primary">
         <Plus class="w-4 h-4" />
         New Server
       </RouterLink>
@@ -18,8 +18,8 @@
     <div v-else-if="serversStore.servers.length === 0" class="card text-center py-16">
       <Server class="w-12 h-12 text-coal-700 mx-auto mb-4" />
       <p class="text-coal-300 font-medium">No servers deployed</p>
-      <p class="text-coal-500 text-sm mt-1">Deploy your first Minecraft server to get started.</p>
-      <RouterLink to="/servers/new" class="btn-primary mt-6 inline-flex">
+      <p v-if="auth.isAdmin" class="text-coal-500 text-sm mt-1">Deploy your first Minecraft server to get started.</p>
+      <RouterLink v-if="auth.isAdmin" to="/servers/new" class="btn-primary mt-6 inline-flex">
         <Plus class="w-4 h-4" />
         Deploy a Server
       </RouterLink>
@@ -43,11 +43,13 @@ import { onMounted } from "vue";
 import { RouterLink } from "vue-router";
 import { Plus, Server, Loader2 } from "lucide-vue-next";
 import { useServersStore } from "../../stores/servers.js";
+import { useAuthStore } from "../../stores/auth.js";
 import { useUIStore } from "../../stores/ui.js";
 import { servers as serversApi, backups as backupsApi } from "../../api/endpoints.js";
 import ServerCard from "../../components/ServerCard.vue";
 
 const serversStore = useServersStore();
+const auth = useAuthStore();
 const ui = useUIStore();
 
 onMounted(() => serversStore.fetchAll());

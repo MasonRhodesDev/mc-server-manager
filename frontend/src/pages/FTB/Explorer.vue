@@ -70,6 +70,7 @@
           </div>
 
           <button
+            v-if="auth.isAdmin"
             class="btn-primary w-full justify-center mt-2 text-xs py-2"
             @click.stop="deployFromCard(pack)"
           >
@@ -165,6 +166,7 @@
               </div>
 
               <button
+                v-if="auth.isAdmin"
                 @click="deployFromDetail"
                 class="btn-primary w-full justify-center py-2.5"
               >
@@ -211,8 +213,10 @@ import { ref, watch, onMounted } from "vue";
 import { useRouter } from "vue-router";
 import { Search, Layers, Loader2, ChevronDown, BookOpen, Users, Rocket, X, Package } from "lucide-vue-next";
 import { ftb as ftbApi } from "../../api/endpoints.js";
+import { useAuthStore } from "../../stores/auth.js";
 
 const router = useRouter();
+const auth = useAuthStore();
 
 const search = ref("");
 const packs = ref<any[]>([]);

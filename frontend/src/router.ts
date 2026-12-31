@@ -38,6 +38,7 @@ const router = createRouter({
           path: "servers/new",
           name: "NewServer",
           component: () => import("./pages/Servers/Create.vue"),
+          meta: { adminOnly: true },
         },
         {
           path: "servers/:id",
@@ -58,11 +59,13 @@ const router = createRouter({
           path: "settings/auth",
           name: "SettingsAuth",
           component: () => import("./pages/Settings/Auth.vue"),
+          meta: { adminOnly: true },
         },
         {
           path: "settings/system",
           name: "SettingsSystem",
           component: () => import("./pages/Settings/System.vue"),
+          meta: { adminOnly: true },
         },
       ],
     },
@@ -79,6 +82,7 @@ router.beforeEach(async (to) => {
     await auth.fetchMe().catch(() => {});
     if (!auth.user) return { name: "Login" };
   }
+  if (to.meta.adminOnly && !auth.isAdmin) return { name: "Servers" };
   return true;
 });
 

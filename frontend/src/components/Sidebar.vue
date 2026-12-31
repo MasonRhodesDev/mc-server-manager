@@ -67,7 +67,7 @@ const navLinks = computed(() => [
   { to: "/servers",       icon: Server,          label: "Servers" },
   { to: "/backups",       icon: Database,        label: "Backups" },
   { to: "/ftb",           icon: Layers,          label: "FTB Explorer" },
-  { to: "/settings/auth", icon: Settings,        label: "Settings" },
+  ...(auth.isAdmin ? [{ to: "/settings/auth", icon: Settings, label: "Settings" }] : []),
 ]);
 </script>
 

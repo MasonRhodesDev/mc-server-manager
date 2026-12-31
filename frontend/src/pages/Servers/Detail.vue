@@ -13,7 +13,7 @@
         </div>
       </div>
 
-      <div class="flex items-center gap-2 shrink-0">
+      <div v-if="auth.isOperator" class="flex items-center gap-2 shrink-0">
         <button v-if="liveStatus === 'not deployed'" @click="doDeploy" :disabled="acting || !!activeTask" class="btn-primary">
           <Loader2 v-if="acting || activeTask?.kind === 'deploy'" class="w-4 h-4 animate-spin" />
           <Rocket v-else class="w-4 h-4" />
@@ -77,7 +77,7 @@
     <div class="card">
       <div class="flex items-center justify-between mb-3">
         <h3 class="text-sm font-semibold text-coal-200">Backups</h3>
-        <button @click="doBackup" :disabled="!!activeTask" class="btn-secondary text-xs px-3 py-1.5">
+        <button v-if="auth.isOperator" @click="doBackup" :disabled="!!activeTask" class="btn-secondary text-xs px-3 py-1.5">
           <Plus class="w-3.5 h-3.5" />
           Create
         </button>
@@ -101,7 +101,7 @@
               <span :class="backup.type === 'manual' ? 'text-blue-400' : 'text-coal-500'">{{ backup.type }}</span>
             </p>
           </div>
-          <div class="flex items-center gap-2 shrink-0">
+          <div v-if="auth.isAdmin" class="flex items-center gap-2 shrink-0">
             <button @click="doRestore(backup.id)" :disabled="!!activeTask" class="btn-ghost text-xs px-2 py-1 text-yellow-400 hover:text-yellow-300">
               <Undo2 class="w-3.5 h-3.5" />
               Restore
@@ -132,10 +132,12 @@ import StatusBadge from "../../components/StatusBadge.vue";
 import TaskProgress from "../../components/TaskProgress.vue";
 import { servers as serversApi, backups as backupsApi } from "../../api/endpoints.js";
 import { connectTaskStream } from "../../api/sse.js";
+import { useAuthStore } from "../../stores/auth.js";
 import { useUIStore } from "../../stores/ui.js";
 import { useTaskStore } from "../../stores/tasks.js";
 
 const route     = useRoute();
+const auth      = useAuthStore();
 const ui        = useUIStore();
 const taskStore = useTaskStore();
 
