@@ -11,7 +11,7 @@ export interface Backup {
 }
 
 export const auth = {
-  providers: () => api.get("/auth/providers").then(r => r.data),
+  providers: (): Promise<{ providers: { provider: string; enabled: boolean; configured: boolean }[]; devLogin: boolean }> => api.get("/auth/providers").then(r => r.data),
   login: (provider: string): Promise<{ redirectUri: string }> => api.get(`/auth/login?provider=${provider}`).then(r => r.data),
   me: () => api.get("/auth/me").then(r => r.data),
   logout: () => api.post("/auth/logout"),

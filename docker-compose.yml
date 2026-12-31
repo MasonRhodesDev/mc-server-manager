@@ -20,6 +20,7 @@ services:
       DATA_PATH: "${DATA_PATH:-/data}"
       BACKUPS_PATH: "${BACKUPS_PATH:-/backups}"
       JWT_SECRET: dev-secret-change-in-prod
+      DEV_LOGIN: "true"
       FRONTEND_URL: "http://localhost:5173"
       REDIS_URL: "redis://redis:6379"
     volumes:

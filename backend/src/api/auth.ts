@@ -2,11 +2,14 @@ import Elysia, { t } from "elysia";
 import { db } from "../db/index.js";
 import { jwtPlugin, requireAuth, type JWTPayload } from "../middleware/auth.js";
 import { logger } from "../lib/logger.js";
+import type { AuthProviderRow } from "../types/index.js";
 
 const MS_AUTHORIZE = "https://login.microsoftonline.com/consumers/oauth2/v2.0/authorize";
 const MS_TOKEN = "https://login.microsoftonline.com/consumers/oauth2/v2.0/token";
 const MS_GRAPH_ME = "https://graph.microsoft.com/v1.0/me";
 const MS_SCOPE = "openid profile email User.Read";
+
+export const DEV_LOGIN = process.env.DEV_LOGIN === "true";
 
 const oauthStates = new Map<string, { provider: string; createdAt: number }>();
 const STATE_TTL_MS = 10 * 60 * 1000;
@@ -106,21 +109,35 @@ async function exchangeCode(
   };
 }
 
+function isConfigured(row: AuthProviderRow): boolean {
+  return row.client_id.length > 0 && row.client_secret.length > 0;
+}
+
+export async function logSignInMethods(): Promise<void> {
+  if (DEV_LOGIN) {
+    logger.warn("auth.dev_login_enabled", {
+      hint: "Anyone who can reach this server can sign in without a password. New Microsoft accounts start as viewers, so sign in with yours and set its role to 'admin' in the users table before you remove DEV_LOGIN.",
+    });
+    return;
+  }
+  const rows = await db.selectFrom("auth_providers").selectAll().execute();
+  if (!rows.some(row => row.enabled === 1 && isConfigured(row))) {
+    logger.warn("auth.no_sign_in_method", {
+      hint: "Set DEV_LOGIN=true and restart. The first account to sign in becomes the admin and can set up Microsoft sign-in.",
+    });
+  }
+}
+
 async function isEmailAllowed(email: string): Promise<boolean> {
   const rows = await db.selectFrom("auth_allowlist").selectAll().execute();
   if (rows.length === 0) return true;
   return rows.some(r => r.email === email);
 }
 
-export const authRoutes = new Elysia({ prefix: "/api/auth" })
+export const devLoginRoutes = new Elysia({ prefix: "/api/auth" })
   .use(jwtPlugin)
 
   .post("/dev-login", async ({ jwt, set, body }) => {
-    if (process.env.NODE_ENV === "production") {
-      set.status = 404;
-      return { error: "Not found" };
-    }
-
     const username = body.username ?? "devuser";
     const provider = "dev";
     const providerId = `dev-${username}`;
@@ -154,7 +171,10 @@ export const authRoutes = new Elysia({ prefix: "/api/auth" })
     return { token, user: { id: user.id, email: user.email, username: user.username, avatarUrl: user.avatar_url, role: user.role } };
   }, {
     body: t.Object({ username: t.Optional(t.String()) }),
-  })
+  });
+
+export const authRoutes = new Elysia({ prefix: "/api/auth" })
+  .use(jwtPlugin)
 
   .get("/providers", async () => {
     const rows = await db.selectFrom("auth_providers").selectAll().execute();
@@ -162,15 +182,16 @@ export const authRoutes = new Elysia({ prefix: "/api/auth" })
       providers: rows.map(r => ({
         provider: r.provider,
         enabled: r.enabled === 1,
-        configured: r.client_id.length > 0,
+        configured: isConfigured(r),
       })),
+      devLogin: DEV_LOGIN,
     };
   })
 
   .get("/login", async ({ query, set }) => {
     const provider = query.provider;
     const row = await db.selectFrom("auth_providers").selectAll().where("provider", "=", provider).executeTakeFirst();
-    if (!row || !row.enabled || !row.client_id) {
+    if (!row || !row.enabled || !isConfigured(row)) {
       set.status = 400;
       return { error: `Provider '${provider}' is not configured or disabled` };
     }

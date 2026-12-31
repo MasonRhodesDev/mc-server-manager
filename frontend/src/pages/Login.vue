@@ -10,13 +10,20 @@
       </div>
 
       <div v-if="!loading" class="space-y-3">
-        <div v-if="providers.filter(p => p.enabled).length === 0 && !isDev" class="card text-center">
+        <div v-if="providers.length === 0 && !devLoginEnabled" class="card text-center">
           <p class="text-coal-400 text-sm">No auth providers configured.</p>
-          <p class="text-coal-500 text-xs mt-1">Contact your administrator to set up login.</p>
+          <p class="text-coal-500 text-xs mt-3">To set up a new installation:</p>
+          <ol class="text-coal-500 text-xs mt-1 text-left list-decimal pl-5 space-y-1">
+            <li>Set DEV_LOGIN=true on the server and restart it. Keep the server private until the last step.</li>
+            <li>Sign in here. The first account becomes the admin.</li>
+            <li>Set up Microsoft sign-in under Settings, then sign in with your Microsoft account.</li>
+            <li>Set the role of that account to admin in the users table of the database.</li>
+            <li>Remove DEV_LOGIN and restart the server.</li>
+          </ol>
         </div>
 
         <button
-          v-for="p in providers.filter(p => p.enabled)"
+          v-for="p in providers"
           :key="p.provider"
           @click="login(p.provider)"
           class="w-full btn-secondary justify-center gap-3 py-3"
@@ -26,7 +33,7 @@
           <span>Continue with {{ providerNames[p.provider] }}</span>
         </button>
 
-        <div v-if="isDev" class="pt-2 border-t border-coal-800 space-y-2">
+        <div v-if="devLoginEnabled" class="pt-2 border-t border-coal-800 space-y-2">
           <p class="text-coal-500 text-xs text-center">Development mode</p>
           <button
             @click="devLogin"
@@ -59,8 +66,8 @@ const authStore = useAuthStore();
 
 const loading = ref(true);
 const loggingIn = ref<string | null>(null);
-const providers = ref<{ provider: string; enabled: boolean }[]>([]);
-const isDev = import.meta.env.DEV;
+const providers = ref<{ provider: string }[]>([]);
+const devLoginEnabled = ref(false);
 
 const providerNames: Record<string, string> = {
   microsoft: "Microsoft",
@@ -69,7 +76,8 @@ const providerNames: Record<string, string> = {
 onMounted(async () => {
   try {
     const data = await authApi.providers();
-    providers.value = data.providers;
+    providers.value = data.providers.filter(p => p.enabled && p.configured);
+    devLoginEnabled.value = data.devLogin;
   } finally {
     loading.value = false;
   }

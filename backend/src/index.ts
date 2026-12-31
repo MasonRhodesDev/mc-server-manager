@@ -1,14 +1,15 @@
-import { Elysia } from "elysia";
+import { Elysia, ValidationError } from "elysia";
 import { cors } from "@elysiajs/cors";
 import { swagger } from "@elysiajs/swagger";
 
-import { authRoutes } from "./api/auth.js";
+import { authRoutes, DEV_LOGIN, devLoginRoutes, logSignInMethods } from "./api/auth.js";
 import { serverRoutes } from "./api/servers.js";
 import { backupCountRoutes, backupRoutes } from "./api/backups.js";
 import { ftbRoutes } from "./api/ftb.js";
 import { settingsRoutes } from "./api/settings.js";
 import { taskSnapshotRoutes, taskStreamRoutes } from "./api/tasks.js";
 import { logger } from "./lib/logger.js";
+import { describeInvalidRequest } from "./lib/validation.js";
 
 const PORT = Number(process.env.PORT ?? 3001);
 
@@ -43,18 +44,21 @@ const app = new Elysia()
   .onError(({ request, error, set, _reqStart }) => {
     const ms = Date.now() - (_reqStart ?? 0);
     const url = new URL(request.url);
+    const invalid = error instanceof ValidationError ? describeInvalidRequest(error) : null;
     logger.error("http_error", {
       method: request.method,
       path: url.pathname,
       status: set.status ?? 500,
       ms,
-      error: error instanceof Error ? error.message : String(error),
+      error: invalid ?? (error instanceof Error ? error.message : String(error)),
     });
+    if (invalid) return { error: invalid };
   })
 
   .get("/health", () => ({ status: "ok", ts: new Date().toISOString() }))
 
   .use(authRoutes)
+  .use(DEV_LOGIN ? devLoginRoutes : new Elysia())
   .use(serverRoutes)
   .use(backupRoutes)
   .use(backupCountRoutes)
@@ -75,3 +79,5 @@ logger.info("startup", {
   swagger: `http://localhost:${PORT}/swagger`,
   env: process.env.NODE_ENV ?? "development",
 });
+
+await logSignInMethods();

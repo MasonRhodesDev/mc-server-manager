@@ -3,6 +3,7 @@ import { Database } from "bun:sqlite";
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { startBackend, waitUntil, type Backend } from "./backend.js";
 
 setDefaultTimeout(20_000);
 
@@ -87,7 +88,7 @@ const tokens = {} as Record<Role, string>;
 const grid = new Map<string, Partial<Record<Caller, number>>>();
 let base: string;
 let database: Database;
-let backend: Bun.Subprocess;
+let backend: Backend;
 let docker: ReturnType<typeof startFakeDocker>;
 let fixtureCount = 0;
 
@@ -108,23 +109,6 @@ function startFakeDocker() {
       return new Response(null, { status: 204 });
     },
   });
-}
-
-function freePort(): number {
-  const probe = Bun.serve({ port: 0, fetch: () => new Response() });
-  const { port } = probe;
-  probe.stop(true);
-  if (port === undefined) throw new Error("No free port");
-  return port;
-}
-
-async function waitUntil(condition: () => boolean | Promise<boolean>, what: string) {
-  const deadline = Date.now() + 10_000;
-  while (Date.now() < deadline) {
-    if (await condition()) return;
-    await Bun.sleep(20);
-  }
-  throw new Error(`Timed out waiting for ${what}`);
 }
 
 async function devLogin(username: string): Promise<string> {
@@ -214,26 +198,15 @@ beforeAll(async () => {
   chmodSync(fakeCli, 0o755);
   docker = startFakeDocker();
 
-  const port = freePort();
-  base = `http://127.0.0.1:${port}`;
-  backend = Bun.spawn([process.execPath, "run", join(import.meta.dir, "../src/index.ts")], {
-    cwd: root,
-    env: {
-      PATH: `${paths.bin}:${process.env.PATH}`,
-      HOME: root,
-      NODE_ENV: "test",
-      PORT: String(port),
-      DB_PATH: paths.database,
-      DATA_PATH: paths.data,
-      BACKUPS_PATH: paths.backups,
-      DOCKER_HOST: `unix://${paths.socket}`,
-      REDIS_URL: "redis://127.0.0.1:1",
-      JWT_SECRET: "test-only",
-    },
-    stdout: Bun.file(join(root, "backend.log")),
-    stderr: Bun.file(join(root, "backend.err")),
+  backend = await startBackend(root, {
+    PATH: `${paths.bin}:${process.env.PATH}`,
+    DEV_LOGIN: "true",
+    DB_PATH: paths.database,
+    DATA_PATH: paths.data,
+    BACKUPS_PATH: paths.backups,
+    DOCKER_HOST: `unix://${paths.socket}`,
   });
-  await waitUntil(() => fetch(`${base}/health`).then(r => r.ok, () => false), "the backend");
+  base = backend.base;
   database = new Database(paths.database);
   database.run("PRAGMA busy_timeout = 5000");
   for (const role of ROLES) tokens[role] = await signIn(role);
@@ -241,8 +214,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   printGrid();
-  backend?.kill();
-  await backend?.exited;
+  await backend?.stop();
   docker?.stop(true);
   database?.close();
   rmSync(root, { recursive: true, force: true });

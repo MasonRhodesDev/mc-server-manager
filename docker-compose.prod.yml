@@ -13,6 +13,7 @@ services:
       DATA_PATH: "${DATA_PATH:?set DATA_PATH in .env}"
       BACKUPS_PATH: "${BACKUPS_PATH:?set BACKUPS_PATH in .env}"
       JWT_SECRET: "${JWT_SECRET:?set JWT_SECRET in .env}"
+      DEV_LOGIN: "${DEV_LOGIN:-false}"
       FRONTEND_URL: "${FRONTEND_URL:?set FRONTEND_URL in .env}"
     volumes:
       - ${CONFIG_DIR:?set CONFIG_DIR in .env}:/config
