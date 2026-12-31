@@ -1,6 +1,6 @@
 import Elysia, { t } from "elysia";
 import { db } from "../db/index.js";
-import { requireAuth } from "../middleware/auth.js";
+import { requireAuth, requireRole } from "../middleware/auth.js";
 import { logger } from "../lib/logger.js";
 import { runBackupWithTask, runRestoreWithTask } from "../services/backups.js";
 import { createTask, startTask, completeTask, failTask } from "../services/tasks.js";
@@ -67,6 +67,7 @@ export const backupRoutes = new Elysia({ prefix: "/api/servers/:id/backups" })
     set.status = 202;
     return { taskId, status: "queued" };
   }, {
+    beforeHandle: requireRole("operator"),
     body: t.Object({
       manual: t.Optional(t.Boolean()),
       label: t.Optional(t.String()),
@@ -106,7 +107,7 @@ export const backupRoutes = new Elysia({ prefix: "/api/servers/:id/backups" })
 
     set.status = 202;
     return { taskId, status: "queued" };
-  })
+  }, { beforeHandle: requireRole("admin") })
 
   .delete("/:backupId", async ({ params, set, currentUser }) => {
     const backup = await db.selectFrom("backups").selectAll().where("id", "=", params.backupId).executeTakeFirst();
@@ -122,4 +123,4 @@ export const backupRoutes = new Elysia({ prefix: "/api/servers/:id/backups" })
     await import("fs/promises").then(fs => fs.unlink(backup.file_path).catch(() => {}));
     await db.deleteFrom("backups").where("id", "=", params.backupId).execute();
     return { success: true };
-  });
+  }, { beforeHandle: requireRole("admin") });

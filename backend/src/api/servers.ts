@@ -1,6 +1,6 @@
 import Elysia, { t } from "elysia";
 import { db } from "../db/index.js";
-import { requireAuth, requireAdmin } from "../middleware/auth.js";
+import { requireAuth, requireRole } from "../middleware/auth.js";
 import { getContainerStatus, startContainer, stopContainer, containerLogs, disconnectNetwork } from "../services/docker.js";
 import { deployServer, undeployServer } from "../services/deploy.js";
 import { createTask, startTask, completeTask, failTask } from "../services/tasks.js";
@@ -62,6 +62,7 @@ export const serverRoutes = new Elysia({ prefix: "/api/servers" })
     set.status = 201;
     return { server };
   }, {
+    beforeHandle: requireRole("admin"),
     body: t.Object({
       name: t.String({ minLength: 1 }),
       serverType: t.Optional(t.String()),
@@ -107,6 +108,7 @@ export const serverRoutes = new Elysia({ prefix: "/api/servers" })
     const server = await db.selectFrom("servers").selectAll().where("id", "=", params.id).executeTakeFirst();
     return { server };
   }, {
+    beforeHandle: requireRole("admin"),
     body: t.Object({
       memoryGb: t.Optional(t.Number()),
       initMemoryGb: t.Optional(t.Number()),
@@ -116,7 +118,6 @@ export const serverRoutes = new Elysia({ prefix: "/api/servers" })
     }),
   })
 
-  .use(requireAdmin)
   .delete("/:id", async ({ params, set, currentUser }) => {
     const server = await db.selectFrom("servers").selectAll().where("id", "=", params.id).executeTakeFirst();
     if (!server) { set.status = 404; return { error: "Server not found" }; }
@@ -143,7 +144,7 @@ export const serverRoutes = new Elysia({ prefix: "/api/servers" })
       serverName: server.name,
     });
     return { success: true };
-  })
+  }, { beforeHandle: requireRole("admin") })
 
   .post("/:id/control/deploy", async ({ params, set, currentUser }) => {
     const server = await db.selectFrom("servers").selectAll().where("id", "=", params.id).executeTakeFirst();
@@ -198,7 +199,7 @@ export const serverRoutes = new Elysia({ prefix: "/api/servers" })
 
     set.status = 202;
     return { taskId, status: "queued", message: "Deploy started — subscribe to task events for progress." };
-  })
+  }, { beforeHandle: requireRole("operator") })
 
   .post("/:id/control/start", async ({ params, set, currentUser }) => {
     const server = await db.selectFrom("servers").selectAll().where("id", "=", params.id).executeTakeFirst();
@@ -263,7 +264,7 @@ export const serverRoutes = new Elysia({ prefix: "/api/servers" })
       .where("id", "=", params.id)
       .execute();
     return { status: "starting" };
-  })
+  }, { beforeHandle: requireRole("operator") })
 
   .post("/:id/control/stop", async ({ params, set, currentUser }) => {
     const server = await db.selectFrom("servers").selectAll().where("id", "=", params.id).executeTakeFirst();
@@ -294,7 +295,7 @@ export const serverRoutes = new Elysia({ prefix: "/api/servers" })
       .where("id", "=", params.id)
       .execute();
     return { status: "stopped" };
-  })
+  }, { beforeHandle: requireRole("operator") })
 
   .get("/:id/status", async ({ params, set }) => {
     const server = await db.selectFrom("servers").selectAll().where("id", "=", params.id).executeTakeFirst();
