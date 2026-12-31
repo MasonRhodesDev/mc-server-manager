@@ -11,9 +11,17 @@ const roots: string[] = [];
 
 afterAll(() => roots.forEach(root => rmSync(root, { recursive: true, force: true })));
 
-async function withBackend(env: Record<string, string>, check: (backend: Backend) => Promise<void>) {
+function createRoot(): string {
   const root = mkdtempSync(join(process.env.TEST_TMPDIR ?? tmpdir(), "mc-sign-in-"));
   roots.push(root);
+  return root;
+}
+
+async function withBackend(
+  env: Record<string, string>,
+  check: (backend: Backend) => Promise<void>,
+  root = createRoot(),
+) {
   const backend = await startBackend(root, env);
   try {
     await check(backend);
@@ -64,6 +72,39 @@ test("DEV_LOGIN=true opens it, and the first account becomes the admin", () =>
     expect(await response.json()).toMatchObject({ user: { role: "admin" } });
     expect(await backend.log()).toContain("auth.dev_login_enabled");
   }));
+
+describe("an enabled Microsoft provider", () => {
+  const cases = [
+    { clientId: "", clientSecret: "", usable: false },
+    { clientId: "id", clientSecret: "", usable: false },
+    { clientId: "", clientSecret: "secret", usable: false },
+    { clientId: "id", clientSecret: "secret", usable: true },
+  ];
+  for (const { clientId, clientSecret, usable } of cases) {
+    const name = `with client id "${clientId}" and secret "${clientSecret}" is ${usable ? "" : "not "}a sign-in method`;
+    test.concurrent(name, async () => {
+      const root = createRoot();
+      await withBackend({ DEV_LOGIN: "true" }, async backend => {
+        const { token } = await (await devLogin(backend)).json() as { token: string };
+        const saved = await fetch(`${backend.base}/api/settings/auth/microsoft`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ clientId, clientSecret, enabled: true, redirectUri: "", allowedEmails: [""] }),
+        });
+        expect(saved.status).toBe(200);
+      }, root);
+      await withBackend({}, async backend => {
+        expect(await providers(backend)).toEqual({
+          providers: [{ provider: "microsoft", enabled: true, configured: usable }],
+          devLogin: false,
+        });
+        const login = await fetch(`${backend.base}/api/auth/login?provider=microsoft`);
+        expect(login.status).toBe(usable ? 200 : 400);
+        expect((await backend.log()).includes("auth.no_sign_in_method")).toBe(!usable);
+      }, root);
+    });
+  }
+});
 
 describe("a rejected request keeps typed secrets private", () => {
   const server = { name: "s", serverHostname: "mc.example.com", serverPort: 1, routerApiPort: 2 };
