@@ -1,3 +1,5 @@
+import { transformKeys } from "./client.js";
+
 export interface TaskEventPayload {
   taskId: string;
   step?: string;
@@ -34,7 +36,7 @@ export function connectTaskStream(
   const url = `/api/tasks/${taskId}/events?${params}`;
   const es = new EventSource(url);
 
-  const parse = (e: MessageEvent): TaskEventPayload => JSON.parse(e.data);
+  const parse = (e: MessageEvent): TaskEventPayload => transformKeys(JSON.parse(e.data)) as TaskEventPayload;
 
   es.addEventListener("task.snapshot",  e => handlers.onSnapshot?.(parse(e as MessageEvent)));
   es.addEventListener("task.started",   e => handlers.onStarted?.(parse(e as MessageEvent)));
