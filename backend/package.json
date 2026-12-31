@@ -6,8 +6,7 @@
   "scripts": {
     "dev": "bun run --hot src/index.ts",
     "start": "bun run src/index.ts",
-    "test": "bun test",
-    "db:migrate": "bun run src/db/migrate.ts"
+    "test": "bun test"
   },
   "dependencies": {
     "@elysiajs/bearer": "^1.1.0",

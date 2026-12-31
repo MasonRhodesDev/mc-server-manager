@@ -58,14 +58,6 @@ export interface FtbCacheRow {
   fetched_at: string;
 }
 
-export interface SessionRow {
-  id: string;
-  user_id: string;
-  token_hash: string;
-  expires_at: string;
-  created_at: string;
-}
-
 export interface TaskRow {
   id: string;
   kind: 'deploy' | 'backup' | 'restore';
