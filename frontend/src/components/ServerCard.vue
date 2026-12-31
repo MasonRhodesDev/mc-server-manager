@@ -34,7 +34,7 @@
       </span>
     </div>
 
-    <div class="mt-4 flex items-center gap-2" @click.prevent>
+    <div v-if="auth.isOperator" class="mt-4 flex items-center gap-2" @click.prevent>
       <button
         v-if="server.state !== 'running' && server.state !== 'starting'"
         @click="$emit('start', server.id)"
@@ -63,7 +63,10 @@
 import { RouterLink } from "vue-router";
 import { Server, Layers, Cpu, Globe, Clock, Play, Square, Database } from "lucide-vue-next";
 import StatusBadge from "./StatusBadge.vue";
+import { useAuthStore } from "../stores/auth.js";
 import type { Server as ServerType } from "../stores/servers.js";
+
+const auth = useAuthStore();
 
 defineProps<{ server: ServerType }>();
 defineEmits<{ start: [id: string]; stop: [id: string]; backup: [id: string] }>();

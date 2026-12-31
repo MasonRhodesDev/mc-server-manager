@@ -36,7 +36,7 @@
             {{ formatBytes(backup.size_bytes) }}
           </p>
         </div>
-        <div class="flex items-center gap-2 shrink-0">
+        <div v-if="auth.isAdmin" class="flex items-center gap-2 shrink-0">
           <button @click="restore(backup)" class="btn-ghost text-xs text-yellow-400">
             <Undo2 class="w-3.5 h-3.5" />
             Restore
@@ -55,8 +55,10 @@ import { ref, computed, onMounted } from "vue";
 import { Database, Loader2, Undo2, Trash2 } from "lucide-vue-next";
 import { format } from "date-fns";
 import { servers as serversApi, backups as backupsApi } from "../api/endpoints.js";
+import { useAuthStore } from "../stores/auth.js";
 import { useUIStore } from "../stores/ui.js";
 
+const auth = useAuthStore();
 const ui = useUIStore();
 const loading = ref(true);
 const servers = ref<any[]>([]);

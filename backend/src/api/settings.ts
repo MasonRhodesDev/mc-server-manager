@@ -1,9 +1,10 @@
 import Elysia, { t } from "elysia";
 import { db } from "../db/index.js";
-import { requireAdmin } from "../middleware/auth.js";
+import { requireAuth, requireRole } from "../middleware/auth.js";
 
 export const settingsRoutes = new Elysia({ prefix: "/api/settings" })
-  .use(requireAdmin)
+  .use(requireAuth)
+  .onBeforeHandle(requireRole("admin"))
 
   .get("/auth", async () => {
     const providers = await db.selectFrom("auth_providers").selectAll().execute();

@@ -22,7 +22,7 @@
     <section>
       <div class="flex items-center justify-between mb-4">
         <h2 class="text-sm font-semibold text-coal-200">All Servers</h2>
-        <RouterLink to="/servers/new" class="btn-primary text-xs px-3 py-1.5">
+        <RouterLink v-if="auth.isAdmin" to="/servers/new" class="btn-primary text-xs px-3 py-1.5">
           <Plus class="w-3.5 h-3.5" />
           New
         </RouterLink>
@@ -35,7 +35,7 @@
       <div v-else-if="serversStore.servers.length === 0" class="card text-center py-12">
         <Server class="w-10 h-10 text-coal-700 mx-auto mb-3" />
         <p class="text-coal-400 text-sm">No servers yet.</p>
-        <RouterLink to="/servers/new" class="btn-primary mt-4 inline-flex">
+        <RouterLink v-if="auth.isAdmin" to="/servers/new" class="btn-primary mt-4 inline-flex">
           <Plus class="w-4 h-4" />
           Deploy your first server
         </RouterLink>
@@ -60,12 +60,14 @@ import { computed, onMounted, onUnmounted, ref } from "vue";
 import { RouterLink } from "vue-router";
 import { Server, Plus, Loader2 } from "lucide-vue-next";
 import { useServersStore } from "../stores/servers.js";
+import { useAuthStore } from "../stores/auth.js";
 import { useUIStore } from "../stores/ui.js";
 import { servers as serversApi, backups as backupsApi } from "../api/endpoints.js";
 import { connectTaskStream } from "../api/sse.js";
 import ServerCard from "../components/ServerCard.vue";
 
 const serversStore = useServersStore();
+const auth = useAuthStore();
 const ui = useUIStore();
 
 const totalServers  = computed(() => serversStore.servers.length);

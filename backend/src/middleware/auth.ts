@@ -1,6 +1,7 @@
 import Elysia, { t } from "elysia";
 import { jwt } from "@elysiajs/jwt";
 import { db } from "../db/index.js";
+import type { UserRow } from "../types/index.js";
 
 const JWT_SECRET = process.env.JWT_SECRET ?? "change-me-in-production";
 
@@ -10,10 +11,14 @@ export const jwtPlugin = jwt({
   exp: "7d",
 });
 
+export type Role = UserRow["role"];
+
 export type JWTPayload = {
   userId: string;
-  role: "admin" | "operator" | "viewer";
+  role: Role;
 };
+
+const ROLE_RANK: Record<Role, number> = { viewer: 0, operator: 1, admin: 2 };
 
 export const requireAuth = new Elysia({ name: "require-auth" })
   .use(jwtPlugin)
@@ -45,15 +50,14 @@ export const requireAuth = new Elysia({ name: "require-auth" })
     return { currentUser: user };
   });
 
-export const requireAdmin = new Elysia({ name: "require-admin" })
-  .use(requireAuth)
-  .derive({ as: "scoped" }, ({ currentUser, set }) => {
-    if (currentUser!.role !== "admin") {
+export const requireRole = (minimum: Role) =>
+  ({ currentUser, set }: { currentUser: UserRow; set: { status?: number | string } }) => {
+    const allowed = ROLE_RANK[currentUser.role] >= ROLE_RANK[minimum];
+    if (!allowed) {
       set.status = 403;
-      throw new Error("Forbidden: admin role required");
+      throw new Error(`Forbidden: ${minimum} role required`);
     }
-    return {};
-  });
+  };
 
 export const requireAuthSSE = new Elysia({ name: "require-auth-sse" })
   .use(jwtPlugin)

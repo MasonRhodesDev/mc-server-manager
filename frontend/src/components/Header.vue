@@ -3,7 +3,7 @@
     <h1 class="text-sm font-semibold text-coal-100">{{ pageTitle }}</h1>
 
     <div class="flex items-center gap-3">
-      <RouterLink to="/servers/new" class="btn-primary text-xs px-3 py-1.5">
+      <RouterLink v-if="auth.isAdmin" to="/servers/new" class="btn-primary text-xs px-3 py-1.5">
         <Plus class="w-3.5 h-3.5" />
         New Server
       </RouterLink>
